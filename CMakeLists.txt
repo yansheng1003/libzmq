@@ -86,7 +86,7 @@ if(ENABLE_UBSAN)
   set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${UBSAN_FLAGS}")
 endif()
 
-option(ENABLE_INTRINSICS "Build using compiler intrinsics for atomic ops" OFF)
+option(ENABLE_INTRINSICS "Build using compiler intrinsics for atomic ops" ON)
 if(ENABLE_INTRINSICS)
   message(STATUS "Using compiler intrinsics for atomic ops")
   add_definitions(-DZMQ_HAVE_ATOMIC_INTRINSICS)
@@ -383,10 +383,9 @@ if(WIN32)
       "${ZMQ_WIN32_WINNT_DEFAULT}"
       CACHE STRING "Value to set _WIN32_WINNT to for building [default=autodetect from build environment]")
 
-  # On Windows Vista or greater, with MSVC 2013 or greater, default to epoll (which is required on Win 10 for ipc
-  # support)
+  # On Windows Vista or greater, default to epoll (which is required on Win 10 for ipc
+  # support). This applies to both MSVC and MinGW.
   if(ZMQ_WIN32_WINNT GREATER "0x05FF"
-     AND MSVC_VERSION GREATER 1799
      AND POLLER STREQUAL ""
      AND NOT ZMQ_HAVE_WINDOWS_UWP)
     set(POLLER "epoll")
@@ -506,12 +505,26 @@ if(NOT CYGWIN)
   check_include_files(windows.h ZMQ_HAVE_WINDOWS)
 endif()
 
+# Start of MinGW/Legacy Windows IPC Patch
+if(WIN32 AND MINGW)
+  # 1. Add our shim directory to the build
+  include_directories(BEFORE "${CMAKE_CURRENT_SOURCE_DIR}/external/afunix-shim")
+  
+  # 2. Add it to CMAKE_REQUIRED_INCLUDES so check_include_files finds it
+  list(APPEND CMAKE_REQUIRED_INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/external/afunix-shim")
+  
+  message(STATUS "Added afunix-shim for MinGW IPC support")
+endif()
+
 if(NOT WIN32)
   set(ZMQ_HAVE_IPC 1)
   set(ZMQ_HAVE_STRUCT_SOCKADDR_UN 1)
 else()
+  # This check will now succeed because we added afunix-shim to CMAKE_REQUIRED_INCLUDES
   check_include_files("winsock2.h;afunix.h" ZMQ_HAVE_IPC)
+  
   if(ZMQ_HAVE_IPC)
+    message(STATUS "IPC Support: Enabled (found afunix.h from system or shim)")
     check_struct_has_member("struct sockaddr_un" sun_path "winsock2.h;afunix.h" ZMQ_HAVE_STRUCT_SOCKADDR_UN)
   endif()
 endif()
